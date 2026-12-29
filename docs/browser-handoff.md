@@ -20,7 +20,7 @@ Android 的公开机制是 `Intent`。Google Chrome 文档支持用户点击后�
 
 Apple 提供系统 captive Wi-Fi 欢迎页，并提供应用级的 `UIApplication.open` API 让原生应用请求系统打开 URL。普通网页无法调用该 UIKit API，也没有跨应用的网页命令可指定 Safari 或用户选择的默认浏览器。
 
-如果登录小窗仍显示门户，请使用系统提供的 Safari 或“在浏览器中打开”控制。具体图标和文案随 iOS 版本与设备界面变化。仅靠网页的 HTTPS 链接不能保证从系统小窗跳出去。
+如果登录小窗仍显示门户，请使用系统提供的 Safari 或“在浏览器中打开”控制。具体图标和文案随 iOS 版本与设备界面变化。移动 Apple 设备上的服务链接使用当前点击上下文直接导航，避免 captive portal 小窗拦截新窗口。网页仍不能保证调用系统默认浏览器。
 
 ### Windows
 
