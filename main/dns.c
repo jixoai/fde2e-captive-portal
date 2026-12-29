@@ -1,5 +1,8 @@
 #include "portal.h"
 #include "dns_wire.h"
+#ifdef SHOP_CAPPORT_TEST
+#include <strings.h>
+#endif
 #include "lwip/sockets.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -69,7 +72,15 @@ static void server(void *arg)
         if (n<=0 || n>=sizeof b) continue;
         size_t end=question_end(b,n);
         if (!end) continue;
-        if (!gate_remaining_seconds(peer.sin_addr.s_addr)) {
+#ifdef SHOP_CAPPORT_TEST
+        // Keep this one test name local even after internet access is granted.
+        static const char test_name[] = "\006portal\004test";
+        bool local_name = end == 12 + sizeof(test_name) + 4 &&
+            !strncasecmp((const char *)b + 12, test_name, sizeof(test_name));
+#else
+        const bool local_name = false;
+#endif
+        if (local_name || !gate_remaining_seconds(peer.sin_addr.s_addr)) {
             size_t out=captive_reply(b,n,sizeof b);
             if (out) sendto(local,b,out,0,(void*)&peer,len);
             continue;

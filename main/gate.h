@@ -8,8 +8,15 @@
 
 #define GUEST_CAPACITY 10
 #define PORTAL_IP_TEXT "192.168.50.1"
+#ifdef SHOP_CAPPORT_TEST
+#define TEST_PORTAL_HOST "portal.test"
+#define TEST_PORTAL_ORIGIN "https://" TEST_PORTAL_HOST
+#define PORTAL_URL TEST_PORTAL_ORIGIN "/"
+#define PORTAL_API_URL TEST_PORTAL_ORIGIN "/api/captive-portal"
+#else
 #define PORTAL_URL "http://" PORTAL_IP_TEXT "/"
 #define PORTAL_API_URL PORTAL_URL "api/captive-portal"
+#endif
 
 void gate_init(esp_netif_t *ap_netif, esp_netif_t *sta_netif, const shop_config_t *config);
 esp_err_t gate_start(void);

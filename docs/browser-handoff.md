@@ -6,7 +6,7 @@
 
 IETF 的门户标准负责传递门户 API 地址和会话状态。RFC 8910 明确把用户如何完成门户交互留在标准范围之外。RFC 8910 定义 DHCP 和 IPv6 RA 如何传递 API URI。RFC 8908 定义 API，并要求 API 使用 HTTPS，`user-portal-url` 也必须通过 TLS 访问。
 
-本项目现在通过 DHCP Option 114 发布本地 HTTP API 地址。ESP32-S3 上的门户也使用 HTTP，没有可供客户端验证的受信任证书。因此这是兼容性提示，尚未实现 RFC 8908 要求的安全 API。严格实现可能忽略它。设备仍可能通过 HTTP 连通性探测发现门户，但一次手机测试不能证明所有平台都识别了该 DHCP 选项。
+标准构建仍通过 DHCP Option 114 发布本地 HTTP API 地址。Apple 场所信息测试构建另使用 portal.test、本地测试根证书和 HTTPS API。这个证书只适合已安装测试信任根的设备，不能用于正式部署。RFC 8908 要求 API 和用户门户使用客户端可验证的 TLS 证书，严格实现可能忽略不符合要求的地址。
 
 ## 各平台的公开机制
 
@@ -14,13 +14,13 @@ IETF 的门户标准负责传递门户 API 地址和会话状态。RFC 8910 明�
 
 Android 的公开机制是 `Intent`。Google Chrome 文档支持用户点击后通过 `intent:` URI 请求启动 Android 应用。没有指定包名时，`ACTION_VIEW` 交给系统解析可处理的应用，通常会使用用户设定的默认浏览器。Chrome 要求这类启动由明确的用户点击触发，并允许配置浏览器回退链接。
 
-系统 captive portal 登录页可能使用受限的 WebView，厂商也可以定制处理方式。因此 Android `intent:` 是最佳努力路径，不能保证每台设备都会离开登录小窗。本项目每条服务只显示一个入口。用户点击时，门户先通过 `/arm/<编号>` 用 `sendBeacon` 记录目标服务，再尝试把系统浏览器交给 ESP32 的 `/handoff/<编号>`。ESP32 检查当前访客 IP 的授权状态后返回对应 HTTPS 地址的 HTTP 302。交接票据是一次性消费，同一 IP 已有未消费票据时不会续期或覆盖。Android 随后可能请求 `connectivitycheck` 等不同 Host 的连通性探测，ESP32 会在 120 秒内根据同一访客 IP 的交接票据对第一个匹配的已授权 GET 请求再次返回服务地址，随后立即清除票据，避免探测请求把浏览器重新带回门户首页。Android Intent 的回退地址是同一个服务地址。Android 仍可能显示安全确认，网页无法可靠取消或绕过。如果意图被系统小窗拦截，服务端仍可能通过后续门户请求使用交接票据跳到目标地址。如果系统完全没有请求 ESP32，网页无法观察到这次点击，用户仍需使用 Android 系统菜单里的“在浏览器中打开”。普通 HTTPS 服务链接继续使用同一交接票据机制。
+Android 在普通门户首页上使用 `intent:`。用户点击后，页面通过 `/arm/<编号>` 记录服务，再请求系统打开 `/handoff/<编号>`。ESP32 核对授权后用 HTTP 302 跳转至后台配置的 HTTPS 地址。系统可能要求确认或限制跳转。`/arm/` 和 `/handoff/` 都会尝试保存有效期为 120 秒的票据，同一 IP 已有有效票据时不会覆盖。后续到达通用 GET 处理逻辑的首个已授权请求会消费票据，状态轮询也可能先取走它。测试构建的 `/venue` 页面在所有平台上都使用普通 HTTPS 链接。
 
 ### iOS 和 iPadOS
 
 Apple 提供系统 captive Wi-Fi 欢迎页，并提供应用级的 `UIApplication.open` API 让原生应用请求系统打开 URL。普通网页无法调用该 UIKit API，也没有跨应用的网页命令可指定 Safari 或用户选择的默认浏览器。
 
-当前测试固件在 iOS、iPadOS 和 macOS 统一尝试 `x-safari-https:`。这个 scheme 没有 Apple 公开兼容性承诺，只用于现场实验。如果登录小窗仍显示门户，请使用系统提供的 Safari 或“在浏览器中打开”控制。网页仍不能保证调用系统默认浏览器。
+在 `portal.test` 测试构建中，兑换成功后页面通过 `location.replace` 在当前窗口进入 `/venue`。在一次 iPhone 实测中，用户点击该页的普通 HTTPS 服务链接后看到了 Safari 提示。这个结果没有验证系统是否读取了 `venue-info-url`，也不能保证其他设备会弹出提示。固件已移除 `x-safari-https`。
 
 ### Windows
 
@@ -43,7 +43,7 @@ Linux 上的网络管理器、桌面环境和 captive portal 助手各自负责�
 ## 建议的产品行为
 
 - 每个后台配置的服务只显示一个入口，入口文字直接使用后台保存的服务名称。
-- Android 显示“在默认浏览器打开”，由用户直接点击触发 Android 意图，并将同一 HTTPS 服务地址作为回退。
+- Android 普通门户首页保留后台配置的服务名称，点击时尝试调用系统浏览器，并使用对应的 HTTPS 地址作为回退。
 - iOS、Windows、macOS 和 Linux 显示普通 HTTPS 链接，同时提示系统登录小窗可能要通过系统菜单退出。
 - 不把 `target="_blank"` 文案描述成保证启动默认浏览器。
 - 以后若要依赖 RFC 8908 的系统级门户发现，应为 API 和用户门户准备客户端可验证的 HTTPS 证书，并通过 DHCP 发布与证书主机名一致的 API 地址。

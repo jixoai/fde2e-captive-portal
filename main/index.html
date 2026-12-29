@@ -22,21 +22,28 @@ button{background:#106653;color:white;font-weight:600;border:0;cursor:pointer}bu
 <p id="serviceNote" class="service-note">系统联网提示页可能限制外链跳转。若仍在小窗中，请使用系统菜单里的“在浏览器中打开”。</p>
 </section>
 <div id="note" role="alert"></div>
-<small>本页只需店内兑换码，请勿输入个人密码。<br>重新打开请访问 http://192.168.50.1/</small>
+<small>本页只需店内兑换码，请勿输入个人密码。<br>重新打开请访问本页。</small>
 <noscript>请使用启用 JavaScript 的浏览器。</noscript>
 </main>
 <script>
 const el=id=>document.getElementById(id);
+const venue=window.location.pathname==='/venue';
+const testCapport=window.location.hostname==='portal.test';
+if(venue){
+ document.title='店内服务';
+ document.querySelector('h1').textContent='店内服务 · 场所信息';
+ el('serviceNote').textContent='这是 Wi-Fi 的场所信息页。';
+}
 const userAgent=navigator.userAgent;
 const android=/Android/i.test(userAgent);
-const appleMobile=/iPhone|iPad|iPod/i.test(userAgent);
-const macSafari=/Macintosh/i.test(userAgent)&&/Safari/i.test(userAgent)&&!/Chrome|CriOS|Firefox|FxiOS/i.test(userAgent);
+// A Mac login sheet can identify as WebKit without a Safari token.
+const apple=!android&&(/iPhone|iPad|iPod|Macintosh|Mac OS X/i.test(userAgent)||/^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform||''));
 function renderServices(services){
  const box=el('serviceLinks');box.replaceChildren();
  for(const service of services){
   const url=new URL(service.url);const link=document.createElement('a');link.className='service-link';link.rel='noopener noreferrer';link.textContent=service.label;
   const arm='/arm/'+service.index;
-  if(android){
+  if(android&&!venue){
    const intent='intent://192.168.50.1/handoff/'+service.index+'#Intent;scheme=http;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url='+encodeURIComponent(url.href)+';end';
    link.href=intent;
    link.addEventListener('click',event=>{
@@ -46,28 +53,16 @@ function renderServices(services){
     if(!armed)fetch(arm,{method:'POST',body:'',keepalive:true}).catch(()=>{});
     setTimeout(()=>{window.location.href=intent},150);
    });
-  }else if(appleMobile){
-   link.href='x-safari-'+url.href;
-   link.addEventListener('click',event=>{
-    event.preventDefault();
-    try{navigator.sendBeacon(arm,'')}catch{fetch(arm,{method:'GET',keepalive:true}).catch(()=>{})}
-    window.location.href='x-safari-'+url.href;
-   });
-  }else if(macSafari){
-   link.href='x-safari-'+url.href;
-   link.addEventListener('click',event=>{
-    event.preventDefault();
-    try{navigator.sendBeacon(arm,'')}catch{fetch(arm,{method:'GET',keepalive:true}).catch(()=>{})}
-    window.location.href='x-safari-'+url.href;
-   });
+  }else if(apple||venue){
+   link.href=url.href;
   }else{
    link.href=url.href;
-   if(!appleMobile)link.target='_blank';
+   link.target='_blank';
    link.addEventListener('click',()=>{try{navigator.sendBeacon(arm,'')}catch{fetch(arm,{method:'GET',keepalive:true}).catch(()=>{})}});
   }
   box.append(link);
  }
- if(android)el('serviceNote').textContent='点击后尝试交给系统默认浏览器。系统可能要求确认，确认后会先经过 ESP32 授权中转再打开此服务。';
+ if(android&&!venue)el('serviceNote').textContent='点击后尝试交给系统默认浏览器。系统可能要求确认，确认后会先经过 ESP32 授权中转再打开此服务。';
 }
 function show(data){
  el('form').hidden=!!data.seconds;
@@ -83,7 +78,12 @@ el('form').onsubmit=async e=>{
  e.preventDefault();el('go').disabled=true;el('note').textContent='';
  try{
  const res=await fetch('/redeem',{method:'POST',headers:{'X-Shop':'1'},body:el('code').value});
- if(res.ok){el('code').value='';show(await res.json())}
+ if(res.ok){
+  el('code').value='';
+  const data=await res.json();
+  if(testCapport)window.location.replace('/venue');
+  else show(data);
+ }
  else el('note').textContent=res.status===429?'尝试次数过多，请等 30 秒。':res.status===503?'上游网络未连接。':'兑换码有误或连接已失效，请重试。';
  }catch{el('note').textContent='连接中断，请重新打开门户。'}
  finally{el('go').disabled=false}

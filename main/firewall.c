@@ -196,6 +196,14 @@ unsigned gate_remaining_seconds(uint32_t ip_network_order)
     return remaining;
 }
 
+static bool portal_web_port(uint16_t port)
+{
+#ifdef SHOP_CAPPORT_TEST
+    if (port == 443) return true;
+#endif
+    return port == 80;
+}
+
 static bool local_portal_packet(const uint8_t *frame, size_t frame_len,
                                 uint32_t src_ip, uint32_t dst_ip,
                                 const uint8_t mac[6], uint8_t proto,
@@ -214,7 +222,7 @@ static bool local_portal_packet(const uint8_t *frame, size_t frame_len,
     if (proto == IP_PROTO_TCP && frame_len >= l4 + 20) {
         uint16_t dst_port = read_be16(frame + l4 + 2);
         if (dst_ip == GATEWAY && src_ip &&
-            gate_client_registered(htonl(src_ip), mac) && dst_port == 80) return true;
+            gate_client_registered(htonl(src_ip), mac) && portal_web_port(dst_port)) return true;
     }
     return false;
 }
@@ -281,7 +289,7 @@ static bool guest_response_allowed(const uint8_t *frame, size_t frame_len)
         if (src_port == 53 && gate_client_registered(htonl(dst_ip), dst_mac)) return true;
     }
     if (src_ip == GATEWAY && !(frag & 0x3fff) && proto == IP_PROTO_TCP && frame_len >= l4 + 20 &&
-        read_be16(frame + l4) == 80 && gate_client_registered(htonl(dst_ip), dst_mac)) return true;
+        portal_web_port(read_be16(frame + l4)) && gate_client_registered(htonl(dst_ip), dst_mac)) return true;
 
     return gate_client_authorized(htonl(dst_ip), dst_mac);
 }

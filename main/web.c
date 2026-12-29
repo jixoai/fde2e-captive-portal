@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "cJSON.h"
 #include "esp_http_server.h"
@@ -391,6 +392,10 @@ static bool path_index(const char *uri, const char *prefix, size_t *index)
     return true;
 }
 
+#ifdef SHOP_CAPPORT_TEST
+#include "test_capport.h"
+#endif
+
 static esp_err_t handle(httpd_req_t *r)
 {
     int fd = httpd_req_to_sockfd(r);
@@ -402,6 +407,10 @@ static esp_err_t handle(httpd_req_t *r)
     bool on_uplink = esp_netif_get_ip_info(sta, &uplink_info) == ESP_OK && uplink_info.ip.addr &&
         local.sin_addr.s_addr == uplink_info.ip.addr;
     bool on_guest = local.sin_addr.s_addr == htonl(GATEWAY);
+#ifdef SHOP_CAPPORT_TEST
+    bool test_tls = ntohs(local.sin_port) == 443;
+    if (test_tls && !on_guest) return httpd_resp_send_err(r, HTTPD_404_NOT_FOUND, "Not found");
+#endif
     if (!on_guest && !on_uplink) return httpd_resp_send_err(r, HTTPD_404_NOT_FOUND, "Not found");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     httpd_resp_set_hdr(r, "X-Frame-Options", "DENY");
@@ -419,12 +428,32 @@ static esp_err_t handle(httpd_req_t *r)
         if (httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) != ESP_OK ||
             (strcmp(host, address) && strcmp(host, address_port)))
             return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Use the router-side device IP");
+#ifdef SHOP_CAPPORT_TEST
+        if (r->method == HTTP_GET && !strcmp(r->uri, TEST_CA_PATH))
+            return send_test_ca(r);
+#endif
         return handle_admin(r);
     }
     char host[40];
     bool own = httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) == ESP_OK &&
         (!strcmp(host, PORTAL_IP_TEXT) || !strcmp(host, PORTAL_IP_TEXT ":80"));
     bool api = !strcmp(r->uri, "/api/captive-portal");
+#ifdef SHOP_CAPPORT_TEST
+    if (!test_tls && own && r->method == HTTP_GET && !strcmp(r->uri, TEST_CA_PATH))
+        return send_test_ca(r);
+    if (test_tls) {
+        if (httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) != ESP_OK ||
+            (strcasecmp(host, TEST_PORTAL_HOST) && strcasecmp(host, TEST_PORTAL_HOST ":443")))
+            return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Use " TEST_PORTAL_ORIGIN);
+        own = true;
+        if (r->method == HTTP_GET && api) return send_test_capport(r, ip);
+        if (r->method == HTTP_GET && !strcmp(r->uri, "/venue")) {
+            ESP_LOGI("shop_test", "Venue page GET");
+            httpd_resp_set_type(r, "text/html; charset=utf-8");
+            return httpd_resp_sendstr(r, page);
+        }
+    }
+#endif
     size_t handoff = 0;
     if ((r->method == HTTP_GET || r->method == HTTP_POST) && own &&
         path_index(r->uri, "/arm/", &handoff)) {
@@ -464,6 +493,13 @@ static esp_err_t handle(httpd_req_t *r)
             : httpd_resp_sendstr(r, "{\"captive\":true,\"user-portal-url\":\"" PORTAL_URL "\"}");
     }
     if (r->method == HTTP_GET && !strcmp(r->uri, "/")) {
+#ifdef SHOP_CAPPORT_TEST
+        if (!test_tls) {
+            httpd_resp_set_status(r, "302 Found");
+            httpd_resp_set_hdr(r, "Location", TEST_PORTAL_ORIGIN "/");
+            return httpd_resp_sendstr(r, "Open " TEST_PORTAL_ORIGIN "/");
+        }
+#endif
         httpd_resp_set_type(r, "text/html; charset=utf-8");
         return httpd_resp_sendstr(r, page);
     }
@@ -509,4 +545,7 @@ void start_web(shop_config_t *config)
     httpd_uri_t post = {.uri = "/*", .method = HTTP_POST, .handler = handle};
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &get));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &post));
+#ifdef SHOP_CAPPORT_TEST
+    start_test_https(&get, &post, cfg.ctrl_port + 1);
+#endif
 }
