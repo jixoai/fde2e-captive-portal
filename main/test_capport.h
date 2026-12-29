@@ -18,8 +18,6 @@ static esp_err_t send_test_ca(httpd_req_t *r)
 static esp_err_t send_test_capport(httpd_req_t *r, uint32_t ip)
 {
     unsigned left = online() ? gate_remaining_seconds(ip) : 0;
-    const char *venue = shop_config->venue_url[0] ? shop_config->venue_url :
-                        TEST_PORTAL_ORIGIN "/venue";
     httpd_resp_set_type(r, "application/captive+json");
     ESP_LOGI("shop_test", "CAPPORT GET captive=%s", left ? "false" : "true");
     if (!left) {
@@ -27,9 +25,18 @@ static esp_err_t send_test_capport(httpd_req_t *r, uint32_t ip)
                                    TEST_PORTAL_ORIGIN "/\"}");
     }
     char json[512];
-    int n = snprintf(json, sizeof json,
-                     "{\"captive\":false,\"user-portal-url\":\"" TEST_PORTAL_ORIGIN "/\","
-                     "\"venue-info-url\":\"%s\",\"seconds-remaining\":%u}", venue, left);
+    int n;
+    if (!shop_config->venue_url[0]) {
+        n = snprintf(json, sizeof json,
+                     "{\"captive\":false,\"seconds-remaining\":%u}", left);
+        if (n < 0 || (size_t)n >= sizeof json)
+            return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "Invalid portal status");
+        return httpd_resp_send(r, json, n);
+    }
+    n = snprintf(json, sizeof json,
+                 "{\"captive\":false,\"user-portal-url\":\"" TEST_PORTAL_ORIGIN "/\","
+                 "\"venue-info-url\":\"%s\",\"seconds-remaining\":%u}",
+                 shop_config->venue_url, left);
     if (n < 0 || (size_t)n >= sizeof json)
         return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "Invalid portal status");
     return httpd_resp_send(r, json, n);
