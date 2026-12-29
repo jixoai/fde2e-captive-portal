@@ -81,7 +81,8 @@ el('form').onsubmit=async e=>{
  if(res.ok){
   el('code').value='';
   const data=await res.json();
-  if(testCapport)window.location.replace('/venue');
+  if(data.venueUrl)window.location.replace(data.venueUrl);
+  else if(testCapport)window.location.replace('/venue');
   else show(data);
  }
  else el('note').textContent=res.status===429?'尝试次数过多，请等 30 秒。':res.status===503?'上游网络未连接。':'兑换码有误或连接已失效，请重试。';

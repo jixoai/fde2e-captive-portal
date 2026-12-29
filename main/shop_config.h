@@ -9,6 +9,7 @@
 #define SHOP_LINK_CAPACITY 5
 #define SHOP_LINK_LABEL_SIZE 64
 #define SHOP_LINK_URL_SIZE 256
+#define SHOP_VENUE_URL_SIZE 256
 
 typedef struct {
     char label[SHOP_LINK_LABEL_SIZE];
@@ -22,6 +23,7 @@ typedef struct {
     char guest_password[64];
     char voucher[33];
     char admin_key[64];
+    char venue_url[SHOP_VENUE_URL_SIZE];
     uint16_t session_minutes;
     size_t link_count;
     shop_link_t links[SHOP_LINK_CAPACITY];

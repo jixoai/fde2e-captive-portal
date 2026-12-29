@@ -29,7 +29,7 @@ ESP32-S3（AP + STA、DNS、IPv4 转发/NAPT、防火墙）
 - **2.4 GHz uplink SSID** 与 **Uplink passphrase**，即现有路由器的 Wi-Fi 名称和密码。
 - **Guest SSID** 与 **Guest WPA2 passphrase**，即店内访客看到的 Wi-Fi 名称和密码。
 - **Reusable test voucher**，6–32 位英文字母或数字。
-- **Router-side management passphrase**，首次启动若未填写会生成随机口令并保存。可从串口首次启动日志读取。管理页仅从路由器上联局域网的 ESP32 地址访问，例如 `http://192.168.31.210/fde2e`。该地址可从串口 `Management` 日志确认。管理页可改 Wi-Fi、兑换码、授权时长、外链和管理员口令，兑换和外链设置保存后即时生效。修改 Wi-Fi 参数时，ESP32 会在保存响应后应用设置，连接可能短暂中断。
+- **Router-side management passphrase**，首次启动若未填写会生成随机口令并保存。可从串口首次启动日志读取。管理页仅从路由器上联局域网的 ESP32 地址访问，例如 `http://192.168.31.210/fde2e`。该地址可从串口 `Management` 日志确认。管理页可改 Wi-Fi、兑换码、授权时长、认证后场所信息 HTTPS 地址、外链和管理员口令，兑换、场所信息和外链设置保存后即时生效。修改 Wi-Fi 参数时，ESP32 会在保存响应后应用设置，连接可能短暂中断。
 - **Minutes per session**，每次兑换后授权的分钟数。
 
 上联路由器需提供 2.4 GHz WPA2-PSK，或允许 WPA2 的混合模式。上联子网不能与固件的访客网段 `192.168.50.0/24` 重叠。如果路由器 LAN 正好使用这个网段，请先在 `main/policy.h` 中调整 `GATEWAY`，并同步修改门户显示地址和防火墙配置。

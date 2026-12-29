@@ -51,11 +51,26 @@ static bool valid_link(const shop_link_t *link)
     for (const unsigned char *p = (const unsigned char *)link->label; *p; ++p)
         if (*p < 0x20 || *p == 0x7f) return false;
     for (const unsigned char *p = (const unsigned char *)link->url; *p; ++p)
-        if (*p <= 0x20 || *p == 0x7f || *p == '\\') return false;
+        if (*p <= 0x20 || *p == 0x7f || *p == '\\' || *p == '"') return false;
     const char *authority_end = strpbrk(host, "/?#");
     size_t authority_len = authority_end ? (size_t)(authority_end - host) : strlen(host);
     if (!authority_len || memchr(host, '@', authority_len)) return false;
     return true;
+}
+
+static bool valid_venue_url(const char *url)
+{
+    if (!url[0]) return true;
+    size_t len = strlen(url);
+    if (len < 9 || len >= SHOP_VENUE_URL_SIZE || strncmp(url, "https://", 8))
+        return false;
+    const char *host = url + 8;
+    if (!*host || *host == '/' || *host == '?' || *host == '#') return false;
+    for (const unsigned char *p = (const unsigned char *)url; *p; ++p)
+        if (*p <= 0x20 || *p == 0x7f || *p == '\\' || *p == '"') return false;
+    const char *authority_end = strpbrk(host, "/?#");
+    size_t authority_len = authority_end ? (size_t)(authority_end - host) : strlen(host);
+    return authority_len && !memchr(host, '@', authority_len);
 }
 
 bool shop_config_valid(const shop_config_t *c)
@@ -66,6 +81,7 @@ bool shop_config_valid(const shop_config_t *c)
         strlen(c->guest_password) < 8 || strlen(c->guest_password) > 63 ||
         strlen(c->voucher) < 6 || strlen(c->voucher) > 32 ||
         strlen(c->admin_key) < 12 || strlen(c->admin_key) > 63 ||
+        !valid_venue_url(c->venue_url) ||
         !c->session_minutes || c->session_minutes > 1440 ||
         c->link_count > SHOP_LINK_CAPACITY ||
         !strcmp(c->uplink_ssid, c->guest_ssid) ||
@@ -94,6 +110,9 @@ esp_err_t shop_config_load(shop_config_t *c)
         !copy_string(c->admin_key, sizeof c->admin_key, CONFIG_SHOP_ADMIN_KEY))
         return ESP_ERR_INVALID_SIZE;
     c->session_minutes = CONFIG_SHOP_SESSION_MINUTES;
+#ifdef SHOP_CAPPORT_TEST
+    copy_string(c->venue_url, sizeof c->venue_url, "https://portal.test/venue");
+#endif
     c->link_count = 1;
     copy_string(c->links[0].label, sizeof c->links[0].label, "fde2e.com");
     copy_string(c->links[0].url, sizeof c->links[0].url, "https://fde2e.com/");
@@ -111,6 +130,7 @@ esp_err_t shop_config_load(shop_config_t *c)
     if (err == ESP_OK) err = load_string(nvs, "g_pass", c->guest_password, sizeof c->guest_password);
     if (err == ESP_OK) err = load_string(nvs, "voucher", c->voucher, sizeof c->voucher);
     if (err == ESP_OK) err = load_string(nvs, "admin_key", c->admin_key, sizeof c->admin_key);
+    if (err == ESP_OK) err = load_string(nvs, "venue_url", c->venue_url, sizeof c->venue_url);
     uint16_t minutes;
     if (err == ESP_OK) {
         esp_err_t value_err = nvs_get_u16(nvs, "minutes", &minutes);
@@ -169,6 +189,7 @@ esp_err_t shop_config_save(const shop_config_t *c)
     SAVE_STR("g_pass", c->guest_password);
     SAVE_STR("voucher", c->voucher);
     SAVE_STR("admin_key", c->admin_key);
+    SAVE_STR("venue_url", c->venue_url);
     if (err == ESP_OK) err = nvs_set_u16(nvs, "minutes", c->session_minutes);
     if (err == ESP_OK) err = nvs_set_u8(nvs, "link_count", (uint8_t)c->link_count);
     if (err == ESP_OK) err = nvs_set_u8(nvs, "admin_ready", 1);

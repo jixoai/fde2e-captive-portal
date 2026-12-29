@@ -192,6 +192,7 @@ static cJSON *config_json(void)
     cJSON_AddStringToObject(root, "guestSsid", shop_config->guest_ssid);
     cJSON_AddNumberToObject(root, "sessionMinutes", shop_config->session_minutes);
     cJSON_AddBoolToObject(root, "hasVoucher", shop_config->voucher[0] != 0);
+    cJSON_AddStringToObject(root, "venueUrl", shop_config->venue_url);
     cJSON_AddItemToObject(root, "links", links);
     for (size_t i = 0; i < shop_config->link_count; ++i) {
         cJSON *link = cJSON_CreateObject();
@@ -257,6 +258,14 @@ static esp_err_t update_config(httpd_req_t *r)
         set_optional_string(body, "guestPassword", next->guest_password, sizeof next->guest_password) &&
         set_optional_string(body, "voucher", next->voucher, sizeof next->voucher) &&
         set_optional_string(body, "newAdminKey", next->admin_key, sizeof next->admin_key);
+    const cJSON *venue = cJSON_GetObjectItemCaseSensitive(body, "venueUrl");
+    if (venue) {
+        if (!cJSON_IsString(venue) || !venue->valuestring ||
+            strlen(venue->valuestring) >= sizeof next->venue_url)
+            ok = false;
+        else
+            strcpy(next->venue_url, venue->valuestring);
+    }
     const cJSON *minutes = cJSON_GetObjectItemCaseSensitive(body, "sessionMinutes");
     if (!cJSON_IsNumber(minutes) || minutes->valuedouble < 1 || minutes->valuedouble > 1440 ||
         minutes->valuedouble != (double)minutes->valueint) ok = false;
@@ -284,7 +293,7 @@ static esp_err_t update_config(httpd_req_t *r)
     if (!ok || !shop_config_valid(next)) {
         free(next);
         return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST,
-            "Use valid Wi-Fi settings, a 6-32 character voucher, and HTTPS service links");
+            "Use valid Wi-Fi settings, a 6-32 character voucher, an HTTPS venue URL, and HTTPS service links");
     }
     bool ap_changed = strcmp(next->guest_ssid, shop_config->guest_ssid) ||
         strcmp(next->guest_password, shop_config->guest_password);
@@ -488,9 +497,19 @@ static esp_err_t handle(httpd_req_t *r)
     }
     if (r->method == HTTP_GET && api) {
         httpd_resp_set_type(r, "application/captive+json");
-        return gate_remaining_seconds(ip)
-            ? httpd_resp_sendstr(r, "{\"captive\":false}")
-            : httpd_resp_sendstr(r, "{\"captive\":true,\"user-portal-url\":\"" PORTAL_URL "\"}");
+        unsigned remaining = gate_remaining_seconds(ip);
+        if (!remaining)
+            return httpd_resp_sendstr(r, "{\"captive\":true,\"user-portal-url\":\"" PORTAL_URL "\"}");
+        if (shop_config->venue_url[0]) {
+            char status[512];
+            int n = snprintf(status, sizeof status,
+                             "{\"captive\":false,\"venue-info-url\":\"%s\","
+                             "\"seconds-remaining\":%u}", shop_config->venue_url, remaining);
+            if (n < 0 || (size_t)n >= sizeof status)
+                return httpd_resp_send_err(r, HTTPD_500_INTERNAL_SERVER_ERROR, "Invalid portal status");
+            return httpd_resp_send(r, status, n);
+        }
+        return httpd_resp_sendstr(r, "{\"captive\":false}");
     }
     if (r->method == HTTP_GET && !strcmp(r->uri, "/")) {
 #ifdef SHOP_CAPPORT_TEST
@@ -525,8 +544,15 @@ static esp_err_t handle(httpd_req_t *r)
             return httpd_resp_sendstr(r, "Denied");
         }
     }
-    char json[80];
-    snprintf(json, sizeof json, "{\"seconds\":%u,\"uplink\":%s}", left, online() ? "true" : "false");
+    char json[512];
+    if (shop_config->venue_url[0]) {
+        snprintf(json, sizeof json,
+                 "{\"seconds\":%u,\"uplink\":%s,\"venueUrl\":\"%s\"}",
+                 left, online() ? "true" : "false", shop_config->venue_url);
+    } else {
+        snprintf(json, sizeof json, "{\"seconds\":%u,\"uplink\":%s}",
+                 left, online() ? "true" : "false");
+    }
     httpd_resp_set_type(r, "application/json; charset=utf-8");
     return httpd_resp_sendstr(r, json);
 }

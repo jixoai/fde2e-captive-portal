@@ -22,6 +22,8 @@
 <div class="grid"><div><label for="guestSsid">访客 Wi-Fi 名称</label><input id="guestSsid" maxlength="32" required></div><div><label for="guestPassword">访客 Wi-Fi 密码</label><input id="guestPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="留空则保持当前密码"></div></div>
 <h2>兑换设置</h2>
 <div class="grid"><div><label for="voucher">测试兑换码</label><input id="voucher" maxlength="32" pattern="[A-Za-z0-9]{6,32}" autocomplete="off" placeholder="留空则保持当前兑换码"></div><div><label for="sessionMinutes">每次授权分钟数</label><input id="sessionMinutes" type="number" min="1" max="1440" required></div></div>
+<label for="venueUrl">认证后场所信息地址</label><input id="venueUrl" type="url" maxlength="255" placeholder="https://example.com/store-info">
+<p class="hint">可留空关闭场所信息入口。只接受 HTTPS。当前测试固件默认使用 portal.test/venue，门户域名和证书仍需单独匹配。</p>
 <h2>管理员口令</h2>
 <label for="newAdminKey">更换管理口令</label><input id="newAdminKey" type="password" minlength="12" maxlength="63" autocomplete="new-password" placeholder="留空则保持当前口令">
 <h2>门户服务外链</h2>
@@ -54,7 +56,7 @@ async function request(path,options={}){
 }
 async function loadConfig(){
  const data=await (await request('/config')).json();
- el('uplinkSsid').value=data.uplinkSsid;el('guestSsid').value=data.guestSsid;el('sessionMinutes').value=data.sessionMinutes;
+ el('uplinkSsid').value=data.uplinkSsid;el('guestSsid').value=data.guestSsid;el('sessionMinutes').value=data.sessionMinutes;el('venueUrl').value=data.venueUrl||'';
  el('links').replaceChildren();data.links.forEach(makeLinkRow);
  if(!data.links.length)makeLinkRow();
  el('login').hidden=true;el('settings').hidden=false;
@@ -71,12 +73,12 @@ el('settingsForm').onsubmit=async e=>{
  e.preventDefault();el('saveButton').disabled=true;
  try{
   const links=[...el('links').querySelectorAll('.row')].map(row=>({label:row.querySelector('.linkLabel').value.trim(),url:row.querySelector('.linkUrl').value.trim()})).filter(x=>x.label||x.url);
-  const payload={uplinkSsid:el('uplinkSsid').value.trim(),uplinkPassword:el('uplinkPassword').value,guestSsid:el('guestSsid').value.trim(),guestPassword:el('guestPassword').value,voucher:el('voucher').value.trim(),newAdminKey:el('newAdminKey').value,sessionMinutes:Number(el('sessionMinutes').value),links};
+  const payload={uplinkSsid:el('uplinkSsid').value.trim(),uplinkPassword:el('uplinkPassword').value,guestSsid:el('guestSsid').value.trim(),guestPassword:el('guestPassword').value,voucher:el('voucher').value.trim(),newAdminKey:el('newAdminKey').value,sessionMinutes:Number(el('sessionMinutes').value),venueUrl:el('venueUrl').value.trim(),links};
   const result=await (await request('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
   el('uplinkPassword').value='';el('guestPassword').value='';el('voucher').value='';el('newAdminKey').value='';
   if(result.wifiChanged&&!result.wifiReconnectScheduled)info('设置已保存，但 Wi-Fi 应用任务未能启动。请重启设备后使用新 Wi-Fi 设置。');
   else if(result.wifiReconnectScheduled)info('已保存。Wi-Fi 设置正在应用，网络可能短暂断开。');
-  else info('已保存。兑换和服务链接设置已立即生效，无需重启设备。');
+  else info('已保存。兑换、场所信息和服务链接设置已立即生效，无需重启设备。');
  }catch(err){error(err.message)}finally{el('saveButton').disabled=false}
 };
 el('logoutButton').onclick=async()=>{try{await request('/logout',{method:'POST'})}catch{}sessionStorage.removeItem('fde2eAdminToken');token='';el('settings').hidden=true;el('login').hidden=false;info('已退出。')};
