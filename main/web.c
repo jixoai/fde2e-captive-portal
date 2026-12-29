@@ -57,15 +57,19 @@ static void remember_handoff(uint32_t ip, size_t index)
     int64_t now = esp_timer_get_time();
     handoff_pending_t *slot = NULL;
     for (size_t i = 0; i < GUEST_CAPACITY; ++i) {
-        if (pending_handoffs[i].ip == ip || pending_handoffs[i].expires <= now) {
+        if (pending_handoffs[i].ip == ip) {
+            if (pending_handoffs[i].expires > now) return;
             slot = &pending_handoffs[i];
-            if (pending_handoffs[i].ip == ip) break;
+            break;
+        }
+        if (pending_handoffs[i].expires <= now) {
+            slot = &pending_handoffs[i];
         }
     }
     if (slot) {
         slot->ip = ip;
         slot->index = index;
-        slot->expires = now + 10LL * 1000000;
+        slot->expires = now + 120LL * 1000000;
     }
 }
 
@@ -369,19 +373,20 @@ static esp_err_t send_services(httpd_req_t *r, uint32_t ip)
     return send_json(r, array);
 }
 
-static bool handoff_index(const char *uri, size_t *index)
+static bool path_index(const char *uri, const char *prefix, size_t *index)
 {
-    const char prefix[] = "/handoff/";
-    size_t prefix_len = sizeof prefix - 1;
+    size_t prefix_len = strlen(prefix);
     if (strncmp(uri, prefix, prefix_len)) return false;
     const char *p = uri + prefix_len;
     if (!*p || *p == '-' || *p == '+') return false;
     size_t value = 0;
     do {
+        if (*p == '?' || *p == '#') break;
         if (*p < '0' || *p > '9' || value > (SIZE_MAX - (size_t)(*p - '0')) / 10) return false;
         value = value * 10 + (size_t)(*p - '0');
         ++p;
-    } while (*p);
+    } while (*p && *p != '?' && *p != '#');
+    if (*p != 0 && *p != '?' && *p != '#') return false;
     *index = value;
     return true;
 }
@@ -421,7 +426,16 @@ static esp_err_t handle(httpd_req_t *r)
         (!strcmp(host, PORTAL_IP_TEXT) || !strcmp(host, PORTAL_IP_TEXT ":80"));
     bool api = !strcmp(r->uri, "/api/captive-portal");
     size_t handoff = 0;
-    if (r->method == HTTP_GET && own && handoff_index(r->uri, &handoff)) {
+    if ((r->method == HTTP_GET || r->method == HTTP_POST) && own &&
+        path_index(r->uri, "/arm/", &handoff)) {
+        if (!online() || !gate_remaining_seconds(ip) || handoff >= shop_config->link_count)
+            return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "Redeem a voucher first");
+        remember_handoff(ip, handoff);
+        if (r->method == HTTP_POST) return httpd_resp_sendstr(r, "Armed");
+        httpd_resp_set_status(r, "204 No Content");
+        return httpd_resp_send(r, NULL, 0);
+    }
+    if (r->method == HTTP_GET && own && path_index(r->uri, "/handoff/", &handoff)) {
         if (!online() || !gate_remaining_seconds(ip) || handoff >= shop_config->link_count)
             return httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "Redeem a voucher first");
         remember_handoff(ip, handoff);

@@ -32,6 +32,8 @@ function renderServices(services){
  const box=el('serviceLinks');box.replaceChildren();
  for(const service of services){
   const url=new URL(service.url);const link=document.createElement('a');link.className='service-link';link.rel='noopener noreferrer';link.textContent=service.label;
+  const arm='/arm/'+service.index;
+  try{link.addEventListener('click',()=>{try{navigator.sendBeacon(arm,'')}catch{fetch(arm,{method:'GET',keepalive:true}).catch(()=>{})}})}catch{}
   if(android){
    link.href='intent://192.168.50.1/handoff/'+service.index+'#Intent;scheme=http;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url='+encodeURIComponent(url.href)+';end';
   }else{
