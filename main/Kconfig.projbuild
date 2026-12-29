@@ -1,0 +1,24 @@
+menu "Shop portal"
+config SHOP_UPLINK
+    string "2.4 GHz uplink SSID"
+    default ""
+config SHOP_KEY
+    string "Uplink passphrase"
+    default ""
+config SHOP_NAME
+    string "Guest SSID"
+    default "Shop-Guest"
+config SHOP_PASS
+    string "Guest WPA2 passphrase"
+    default ""
+config SHOP_PORTAL_TEST_CODE
+    string "Reusable test voucher (6-32 letters or digits)"
+    default ""
+config SHOP_ADMIN_KEY
+    string "Router-side management passphrase (12-63 characters)"
+    default ""
+config SHOP_SESSION_MINUTES
+    int "Minutes per session"
+    range 1 1440
+    default 60
+endmenu

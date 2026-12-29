@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>店内访客 Wi-Fi</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f4e9;color:#133f39;font:16px/1.6 system-ui;margin:0;display:grid;min-height:100vh;place-items:center;padding:20px}
+main{width:min(100%,400px);background:white;padding:32px;border-radius:24px;box-shadow:0 16px 64px #20413314}
+svg{background:#dcf6dc;border-radius:18px;padding:12px}h1{font-size:27px;margin:20px 0 6px}p{margin:0 0 20px;color:#506862}
+input,button{display:block;width:100%;font:inherit;padding:14px;border-radius:12px;border:1px solid #97aea3;margin:8px 0 16px}
+button{background:#106653;color:white;font-weight:600;border:0;cursor:pointer}button:disabled{opacity:.55}small{color:#49665c}#note{color:#9a3b15}
+[hidden]{display:none!important}.services{margin:22px 0 8px;text-align:left}.services h2{font-size:18px;margin:0 0 10px}.service-link{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border:1px solid #97aea3;border-radius:12px;color:#106653;font-weight:650;text-decoration:none}.service-link:hover,.service-link:focus-visible{background:#f0f8f3;outline:2px solid #106653;outline-offset:2px}.service-note{font-size:13px;margin:10px 0 0}
+</style>
+<main>
+<svg width="60" height="60" viewBox="0 0 32 32" fill="none" stroke="#106653" stroke-width="3" stroke-linecap="round"><path d="M3 11Q16 0 29 11M8 16Q16 9 24 16M12 21Q16 17 20 21"/><circle cx="16" cy="26" r="1"/></svg>
+<h1>店内访客 Wi-Fi</h1>
+<p id="state">请向店员领取上网兑换码。</p>
+<form id="form" method="post" autocomplete="off">
+<label for="code">兑换码</label><input id="code" required pattern="[a-zA-Z0-9]{6,32}" maxlength="32" placeholder="输入 6–32 位字母或数字" autocapitalize="none" spellcheck="false">
+<button id="go">连接互联网</button></form>
+<section id="services" class="services" hidden aria-label="可访问的服务">
+<h2>店内服务</h2>
+<div id="serviceLinks"></div>
+<p id="serviceNote" class="service-note">系统联网提示页可能限制外链跳转。若仍在小窗中，请使用系统菜单里的“在浏览器中打开”。</p>
+</section>
+<div id="note" role="alert"></div>
+<small>本页只需店内兑换码，请勿输入个人密码。<br>重新打开请访问 http://192.168.50.1/</small>
+<noscript>请使用启用 JavaScript 的浏览器。</noscript>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const android=/Android/i.test(navigator.userAgent);
+function renderServices(services){
+ const box=el('serviceLinks');box.replaceChildren();
+ for(const service of services){
+  const url=new URL(service.url);const link=document.createElement('a');link.className='service-link';link.rel='noopener noreferrer';link.textContent=service.label;
+  if(android){
+   link.href='intent://192.168.50.1/handoff/'+service.index+'#Intent;scheme=http;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url='+encodeURIComponent(url.href)+';end';
+  }else{
+   link.href=url.href;link.target='_blank';
+  }
+  box.append(link);
+ }
+ if(android)el('serviceNote').textContent='点击后尝试交给系统默认浏览器。系统可能要求确认，确认后会先经过 ESP32 授权中转再打开此服务。';
+}
+function show(data){
+ el('form').hidden=!!data.seconds;
+ el('services').hidden=!(data.uplink&&data.seconds);
+ if(data.uplink&&data.seconds)refreshServices();
+ el('state').textContent=!data.uplink?'店内网络暂时离线，请稍候。':data.seconds?'已获上网权限，剩余约 '+Math.ceil(data.seconds/60)+' 分钟。可以关闭此页。':'请向店员领取上网兑换码。';
+}
+async function refresh(){
+ try{show(await (await fetch('/status')).json())}catch{el('state').textContent='请确认已连接店内访客 Wi-Fi。'}
+}
+async function refreshServices(){try{const res=await fetch('/services',{cache:'no-store'});if(res.ok)renderServices(await res.json())}catch{}}
+el('form').onsubmit=async e=>{
+ e.preventDefault();el('go').disabled=true;el('note').textContent='';
+ try{
+ const res=await fetch('/redeem',{method:'POST',headers:{'X-Shop':'1'},body:el('code').value});
+ if(res.ok){el('code').value='';show(await res.json())}
+ else el('note').textContent=res.status===429?'尝试次数过多，请等 30 秒。':res.status===503?'上游网络未连接。':'兑换码有误或连接已失效，请重试。';
+ }catch{el('note').textContent='连接中断，请重新打开门户。'}
+ finally{el('go').disabled=false}
+};
+refresh();refreshServices();setInterval(refresh,15000);
+</script></html>

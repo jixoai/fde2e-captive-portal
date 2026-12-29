@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fde2e 设备管理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f2f5f2;color:#173d36;font:16px/1.55 system-ui,sans-serif}main{max-width:720px;margin:24px auto;background:white;padding:28px;border-radius:18px;box-shadow:0 12px 42px #102a2018}h1{font-size:25px;margin:0 0 6px}h2{font-size:19px;margin:26px 0 10px}p{color:#50665f}label{display:block;font-weight:600;margin:14px 0 5px}input{width:100%;padding:11px 12px;border:1px solid #9aaea6;border-radius:9px;font:inherit}button{padding:11px 16px;border:0;border-radius:9px;background:#106653;color:white;font:inherit;font-weight:650;cursor:pointer}button.secondary{background:#e9f2ed;color:#165b49}button.remove{background:#fff0ed;color:#9b341e}form{margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.row{padding:14px;border:1px solid #d6e0db;border-radius:12px;margin:12px 0}.row-actions{display:flex;justify-content:flex-end;margin-top:10px}.actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}.hint{font-size:13px;color:#5a7068}.notice{padding:11px 13px;border-radius:9px;background:#eef6f0;color:#285d4e;min-height:24px}#error{color:#a33120}@media(max-width:560px){main{padding:20px}.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>fde2e 设备管理</h1>
+<p>仅在店内路由器网络中使用。Wi-Fi、兑换码、授权时长和外链均保存在 ESP32。</p>
+<section id="login">
+<form id="loginForm">
+<label for="adminKey">管理员口令</label>
+<input id="adminKey" type="password" minlength="12" maxlength="63" autocomplete="current-password" required>
+<div class="actions"><button id="loginButton">登录管理</button></div>
+</form>
+</section>
+<section id="settings" hidden>
+<form id="settingsForm">
+<h2>路由器上联</h2>
+<div class="grid"><div><label for="uplinkSsid">上联 Wi-Fi 名称</label><input id="uplinkSsid" maxlength="32" required></div><div><label for="uplinkPassword">上联 Wi-Fi 密码</label><input id="uplinkPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="留空则保持当前密码"></div></div>
+<h2>访客 Wi-Fi</h2>
+<div class="grid"><div><label for="guestSsid">访客 Wi-Fi 名称</label><input id="guestSsid" maxlength="32" required></div><div><label for="guestPassword">访客 Wi-Fi 密码</label><input id="guestPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="留空则保持当前密码"></div></div>
+<h2>兑换设置</h2>
+<div class="grid"><div><label for="voucher">测试兑换码</label><input id="voucher" maxlength="32" pattern="[A-Za-z0-9]{6,32}" autocomplete="off" placeholder="留空则保持当前兑换码"></div><div><label for="sessionMinutes">每次授权分钟数</label><input id="sessionMinutes" type="number" min="1" max="1440" required></div></div>
+<h2>管理员口令</h2>
+<label for="newAdminKey">更换管理口令</label><input id="newAdminKey" type="password" minlength="12" maxlength="63" autocomplete="new-password" placeholder="留空则保持当前口令">
+<h2>门户服务外链</h2>
+<p class="hint">最多 5 个链接，只接受 HTTPS 地址。留空一行可删除该链接。</p>
+<div id="links"></div>
+<button id="addLink" type="button" class="secondary">添加链接</button>
+<div class="actions"><button id="saveButton">保存并重启</button><button id="logoutButton" type="button" class="secondary">退出管理</button></div>
+</form>
+</section>
+<p id="message" class="notice" role="status"></p><p id="error" role="alert"></p>
+</main>
+<script>
+const el=id=>document.getElementById(id), root='/fde2e';
+let token=sessionStorage.getItem('fde2eAdminToken')||'';
+function error(text){el('error').textContent=text;el('message').textContent=''}
+function info(text){el('message').textContent=text;el('error').textContent=''}
+function makeLinkRow(link={label:'',url:''}){
+ const row=document.createElement('div');row.className='row';
+ const label=document.createElement('label');label.textContent='显示名称';
+ const name=document.createElement('input');name.className='linkLabel';name.maxLength=63;name.value=link.label||'';label.append(name);row.append(label);
+ const urlLabel=document.createElement('label');urlLabel.textContent='HTTPS 地址';
+ const url=document.createElement('input');url.type='url';url.className='linkUrl';url.maxLength=255;url.placeholder='https://example.com/';url.value=link.url||'';urlLabel.append(url);row.append(urlLabel);
+ const actions=document.createElement('div');actions.className='row-actions';const remove=document.createElement('button');remove.type='button';remove.className='remove';remove.textContent='删除';remove.onclick=()=>row.remove();actions.append(remove);row.append(actions);el('links').append(row);
+}
+async function request(path,options={}){
+ const headers={...(options.headers||{})};if(token)headers['X-Admin-Token']=token;
+ const response=await fetch(root+path,{cache:'no-store',...options,headers});
+ if(!response.ok)throw new Error(response.status===401?'登录已失效，请重新登录。':'请求失败，HTTP '+response.status);
+ return response;
+}
+async function loadConfig(){
+ const data=await (await request('/config')).json();
+ el('uplinkSsid').value=data.uplinkSsid;el('guestSsid').value=data.guestSsid;el('sessionMinutes').value=data.sessionMinutes;
+ el('links').replaceChildren();data.links.forEach(makeLinkRow);
+ if(!data.links.length)makeLinkRow();
+ el('login').hidden=true;el('settings').hidden=false;
+ info('已登录。密码字段留空会保留原值。'+(data.hasVoucher?'当前已配置兑换码。':'当前尚未配置兑换码。'));
+}
+if(token)loadConfig().catch(()=>{sessionStorage.removeItem('fde2eAdminToken');token=''});
+el('loginForm').onsubmit=async e=>{
+ e.preventDefault();el('loginButton').disabled=true;
+ try{const res=await fetch(root+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:el('adminKey').value})});if(!res.ok)throw new Error(res.status===429?'尝试过多，请等待 30 秒。':'管理员口令不正确。');token=(await res.json()).token;sessionStorage.setItem('fde2eAdminToken',token);el('adminKey').value='';await loadConfig()}
+ catch(err){error(err.message)}finally{el('loginButton').disabled=false}
+};
+el('addLink').onclick=()=>{if(el('links').children.length>=5){error('最多可添加 5 个服务链接。');return}makeLinkRow()};
+el('settingsForm').onsubmit=async e=>{
+ e.preventDefault();el('saveButton').disabled=true;
+ try{
+  const links=[...el('links').querySelectorAll('.row')].map(row=>({label:row.querySelector('.linkLabel').value.trim(),url:row.querySelector('.linkUrl').value.trim()})).filter(x=>x.label||x.url);
+  const payload={uplinkSsid:el('uplinkSsid').value.trim(),uplinkPassword:el('uplinkPassword').value,guestSsid:el('guestSsid').value.trim(),guestPassword:el('guestPassword').value,voucher:el('voucher').value.trim(),newAdminKey:el('newAdminKey').value,sessionMinutes:Number(el('sessionMinutes').value),links};
+  const result=await (await request('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
+  el('uplinkPassword').value='';el('guestPassword').value='';el('voucher').value='';el('newAdminKey').value='';
+  if(result.wifiChanged&&!result.wifiReconnectScheduled)info('设置已保存，但 Wi-Fi 应用任务未能启动。请重启设备后使用新 Wi-Fi 设置。');
+  else if(result.wifiReconnectScheduled)info('已保存。Wi-Fi 设置正在应用，网络可能短暂断开。');
+  else info('已保存。兑换和服务链接设置已立即生效，无需重启设备。');
+ }catch(err){error(err.message)}finally{el('saveButton').disabled=false}
+};
+el('logoutButton').onclick=async()=>{try{await request('/logout',{method:'POST'})}catch{}sessionStorage.removeItem('fde2eAdminToken');token='';el('settings').hidden=true;el('login').hidden=false;info('已退出。')};
+</script>

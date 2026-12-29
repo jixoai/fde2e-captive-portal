@@ -1,0 +1,11 @@
+/build*/
+/sdkconfig
+/sdkconfig.old
+/managed_components/
+/local.*
+/*.bin
+/*.log
+/.cache/
+__pycache__/
+*.exe
+*.obj
