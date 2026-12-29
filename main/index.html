@@ -47,11 +47,11 @@ function renderServices(services){
     setTimeout(()=>{window.location.href=intent},150);
    });
   }else if(appleMobile){
-   link.href='com-apple-mobilesafari-tab:'+url.href;
+   link.href='x-safari-https://'+url.host+url.pathname+url.search+url.hash;
    link.addEventListener('click',event=>{
     event.preventDefault();
     try{navigator.sendBeacon(arm,'')}catch{fetch(arm,{method:'GET',keepalive:true}).catch(()=>{})}
-    window.location.href='com-apple-mobilesafari-tab:'+url.href;
+    window.location.href='x-safari-https://'+url.host+url.pathname+url.search+url.hash;
    });
   }else if(macSafari){
    link.href='x-safari-https://'+url.host+url.pathname+url.search+url.hash;
